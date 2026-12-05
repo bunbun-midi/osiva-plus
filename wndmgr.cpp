@@ -1388,7 +1388,7 @@ void WndMgr::save_layout (int consolidate) {
     // Use a relative path for consolidation
     // Also copy the file to the consolidation path destination
     if (consolidate) {
-      cp = strrchr (dst, '\\');
+      cp = (char *) strrchr (dst, '\\');
       if (cp) dst = cp + 1;
       char *buff = new char [sizeof(szPath) + sizeof(dst) + 10];
       sprintf (buff, "%s\\%s", szPath, dst);

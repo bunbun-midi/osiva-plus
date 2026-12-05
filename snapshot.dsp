@@ -112,6 +112,10 @@ SOURCE=.\dragsrc.cpp
 # End Source File
 # Begin Source File
 
+SOURCE=.\gifanim.cpp
+# End Source File
+# Begin Source File
+
 SOURCE=.\hotspot.cpp
 # End Source File
 # Begin Source File
@@ -129,6 +133,10 @@ SOURCE=.\readgif.cpp
 # Begin Source File
 
 SOURCE=.\readjpeg.c
+# End Source File
+# Begin Source File
+
+SOURCE=.\readwic.cpp
 # End Source File
 # Begin Source File
 
@@ -185,6 +193,10 @@ SOURCE=.\hotspot.h
 # Begin Source File
 
 SOURCE=.\iconbar.h
+# End Source File
+# Begin Source File
+
+SOURCE=.\imgload.h
 # End Source File
 # Begin Source File
 

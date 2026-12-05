@@ -65,6 +65,25 @@ my_error_exit (j_common_ptr cinfo)
 
 
 
+/*
+ * Replaces the library's output_message, which writes to stderr.
+ * jpeg6b_r.lib was built with Visual C++ 6.0, and its stderr is VC6's
+ * _iob[2]; under a modern C runtime that is not a valid FILE, so the
+ * library's own message routine crashes the first time a non-JPEG file
+ * (GIF, PNG, WebP, ...) is tried. Messages go to the debugger instead.
+ */
+
+METHODDEF(void)
+my_output_message (j_common_ptr cinfo)
+{
+  char buffer[JMSG_LENGTH_MAX];
+
+  (*cinfo->err->format_message) (cinfo, buffer);
+  OutputDebugStringA (buffer);
+  OutputDebugStringA ("\n");
+}
+
+
 ///////////////////////////////////////////////////////////////////////
 //
 
@@ -95,6 +114,7 @@ LLIMG * read_jpeg_file ( char * filename ) {
   /* We set up the normal JPEG error routines, then override error_exit. */
   cinfo.err = jpeg_std_error(&jerr.pub);
   jerr.pub.error_exit = my_error_exit;
+  jerr.pub.output_message = my_output_message;
   /* Establish the setjmp return context for my_error_exit to use. */
   if (setjmp(jerr.setjmp_buffer)) {
     /* If we get here, the JPEG code has signaled an error.
@@ -117,7 +137,18 @@ LLIMG * read_jpeg_file ( char * filename ) {
   /* Step 3: read file parameters with jpeg_read_header() */
   
   (void) jpeg_read_header(&cinfo, TRUE);
-  
+
+  /* CMYK/YCCK JPEGs (common from print workflows and some web sites) would
+   * come out as 32-bit CMYK, which Osiva can't display. Decline them so the
+   * Windows Imaging Component reader (readwic.cpp) converts them instead.
+   */
+  if (cinfo.jpeg_color_space == JCS_CMYK ||
+      cinfo.jpeg_color_space == JCS_YCCK) {
+    jpeg_destroy_decompress(&cinfo);
+    fclose(infile);
+    return NULL;
+  }
+
   /* Step 4: set parameters for decompression */
   
   /* Step 5: Start decompressor */

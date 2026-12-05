@@ -1,0 +1,53 @@
+Using Visual Studio at C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools
+Compiling resources...
+Compiling sources...
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+contour.cpp
+contour.cpp(955): warning C4477: 'fprintf' : format string '%d' requires an argument of type 'int', but variadic argument 7 has type 'EdgeTreeNode *'
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+cpscreen.cpp
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+ddproxy.cpp
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+dialogs.cpp
+C:\dev\osiva-plus\resource.h(6): warning C4005: 'IDC_HAND': macro redefinition
+C:\Program Files (x86)\Windows Kits\10\\include\10.0.26100.0\\um\winuser.h(10709): note: see previous definition of 'IDC_HAND'
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+dragsrc.cpp
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+gifanim.cpp
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+hotspot.cpp
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+iconbar.cpp
+C:\dev\osiva-plus\resource.h(6): warning C4005: 'IDC_HAND': macro redefinition
+C:\Program Files (x86)\Windows Kits\10\\include\10.0.26100.0\\um\winuser.h(10709): note: see previous definition of 'IDC_HAND'
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+ooptions.cpp
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+readjpeg.c
+C:\Program Files (x86)\Windows Kits\10\\include\10.0.26100.0\\shared\basetsd.h(77): warning C4142: 'INT32': benign redefinition of type
+C:\dev\osiva-plus\jmorecfg.h(161): note: see declaration of 'INT32'
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+readwic.cpp
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+reduce.cpp
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+resizer.cpp
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+rotate.cpp
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+snapshot.cpp
+C:\dev\osiva-plus\resource.h(6): warning C4005: 'IDC_HAND': macro redefinition
+C:\Program Files (x86)\Windows Kits\10\\include\10.0.26100.0\\um\winuser.h(10709): note: see previous definition of 'IDC_HAND'
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+tooltip.cpp
+cl : Command line warning D9035 : option 'Zc:forScope-' has been deprecated and will be removed in a future release
+wndmgr.cpp
+C:\dev\osiva-plus\resource.h(6): warning C4005: 'IDC_HAND': macro redefinition
+C:\Program Files (x86)\Windows Kits\10\\include\10.0.26100.0\\um\winuser.h(10709): note: see previous definition of 'IDC_HAND'
+wndmgr.cpp(65): warning C4114: same type qualifier used more than once
+wndmgr.cpp(1391): error C2440: '=': cannot convert from 'const char *' to 'char *'
+wndmgr.cpp(1391): note: Conversion loses qualifiers
+
+BUILD FAILED

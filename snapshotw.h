@@ -39,7 +39,7 @@ public:
 
   SnapShotW();
   ~SnapShotW();
-  void SnapShotW::init(HINSTANCE hInstance,
+  void init(HINSTANCE hInstance,
                        LPSTR lpCmdLine, int nCmdShow);
   void load_image (char *filename, int x, int y);
   void show_centered_img (int x, int y);
@@ -83,6 +83,10 @@ public:
 
   int get_in_logo () {return in_logo;}
 
+  // Animated GIF playback
+  void anim_step ();          // Shows the next frame; called on WM_TIMER
+  void anim_toggle ();        // Pause / resume (restarts a finished GIF)
+
 private:
 
   class WndMgr *wndmgr;
@@ -117,6 +121,15 @@ private:
   int shift_key;      // Flag meaning the shift key is down
   char *curr_file;    // Path of the currently viewing file
   int paint_stretch;  // Flag requesting a StretchDIBits when painting
+  int x8_req_w;       // Size last requested of llimg_resize for g_llimg_x8,
+  int x8_req_h;       //   so animation frames can be resized identically
+  struct GIFANIM_s *anim;  // Animated GIF being played, or NULL
+  int anim_paused;    // Flag: user paused the animation
+  int anim_finished;  // Flag: the GIF's loop count has run out
+
+  LLIMG *resize_full (int w, int h);
+  void anim_stop ();
+  void show_anim_frame (LLIMG *frame);
 
   int handle_click (int x, int y, int keymod = 0);
   int handle_drop (HDROP hdrop);

@@ -343,6 +343,7 @@ llimg_shorten24bit (LLIMG *image, int new_height, LLIMG *reduced)
 
 
 
+int
 llimg_narrow8bit (LLIMG *image, int new_width, LLIMG *reduced)
 {
   unsigned char *rp, *ip;

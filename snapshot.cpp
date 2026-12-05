@@ -51,6 +51,10 @@ using namespace std;
 
 #include "hotspot.h"
 #include "dialogs.h"
+#include "imgload.h"       // ll_image.h
+
+// Timer on each image window that advances animated GIF frames
+#define ANIM_TIMER 0x0A11
 
 #define GET_X_LPARAM(lp)   ((int)(short)LOWORD(lp))
 #define GET_Y_LPARAM(lp)   ((int)(short)HIWORD(lp))
@@ -290,11 +294,17 @@ SnapShotW::SnapShotW () {
   shift_key = 0;
   curr_file = NULL;
   paint_stretch = 0;
+  x8_req_w = 0;
+  x8_req_h = 0;
+  anim = NULL;
+  anim_paused = 0;
+  anim_finished = 0;
 };
 
 
 SnapShotW::~SnapShotW () {
 
+  anim_stop ();
   llimg_release_llimg (g_llimg);
   llimg_release_llimg (g_llimg_x8);
   delete [] curr_file;
@@ -719,7 +729,7 @@ handle_left_up (HWND hwnd, UINT uint, WPARAM wparam, LPARAM lparam)
     SetCursor (LoadCursor (NULL, IDC_WAIT));
     llimg_release_llimg (g_llimg_x8);
     g_llimg_x8 = 
-      llimg_resize (g_llimg, clnt.right+1, clnt.bottom+1);
+      resize_full (clnt.right+1, clnt.bottom+1);
     SetCursor (g_hand_cursor);    
     g_image = g_llimg_x8;
     //SetWindowRgn (hw_main, NULL, FALSE);
@@ -1027,6 +1037,9 @@ void SnapShotW::load_image ( char *filename, int x, int y ) {
   SetForegroundWindow (hw_main);
   SetCursor (LoadCursor (NULL, IDC_WAIT));    
   LLIMG *llimg = NULL;
+  GIFANIM *new_anim = NULL;
+  int anim_delay = 100;
+  int anim_done = 0;
   // Use the logo image if no filename was specified
   if ( strlen(filename) == 0 ) {
     _in_logo = 1;
@@ -1041,9 +1054,25 @@ void SnapShotW::load_image ( char *filename, int x, int y ) {
   else {
     SetWindowRgn (hw_main, NULL, FALSE);
     transparent = 0;
+    // The file's contents, not its extension, decide the decoder.
+    // JPEG/JFIF and GIF use the built in readers; everything else
+    // (PNG, BMP, WebP, TIFF, ICO, HEIC, AVIF, CMYK JPEG, ...) goes to
+    // the Windows Imaging Component.
     llimg = read_jpeg_file (filename);
+    if ( !llimg ) {
+      new_anim = gifanim_open (filename);   // Only multi-frame GIFs
+      if (new_anim) {
+        llimg = gifanim_next_frame (new_anim, &anim_delay, &anim_done);
+        if (!llimg) {
+          gifanim_close (new_anim);
+          new_anim = NULL;
+        }
+      }
+    }
     if ( !llimg )
       llimg = read_gif_file (filename);
+    if ( !llimg )
+      llimg = read_wic_file (filename);
   }
   // Maybe it is a layout file?
   if (!llimg) {
@@ -1059,11 +1088,12 @@ void SnapShotW::load_image ( char *filename, int x, int y ) {
     llimg = expandGif (error_image, error_image_sz);
   }
 
+  anim_stop ();
   llimg_release_llimg (g_llimg);
   g_llimg = llimg;
   llimg_release_llimg (g_llimg_x8);
   g_llimg_x8 = NULL;
-    in_error = _in_error;
+  in_error = _in_error;
   in_logo = _in_logo;
  
   SetCursor (g_hand_cursor);    
@@ -1089,6 +1119,159 @@ void SnapShotW::load_image ( char *filename, int x, int y ) {
 
   rotation = 0;
 
+  // Start an animated GIF playing
+  if (new_anim) {
+    anim = new_anim;
+    anim_paused = 0;
+    anim_finished = anim_done;
+    if (!anim_finished)
+      SetTimer (hw_main, ANIM_TIMER, anim_delay, NULL);
+  }
+
+}
+
+///////////////////////////////////////////////////////////////////////////////
+//
+// Animated GIF playback
+//
+// The current frame lives in g_llimg like any other image, with the
+// user's rotation already applied, so zoom, resize, rotate, transparency
+// and the dissolve all work on whatever frame is showing. Each timer tick
+// composites the next frame, re-applies rotation and the current zoom,
+// and swaps it in.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+void SnapShotW::anim_stop () {
+  if (hw_main)
+    KillTimer (hw_main, ANIM_TIMER);
+  gifanim_close (anim);
+  anim = NULL;
+  anim_paused = 0;
+  anim_finished = 0;
+}
+
+void SnapShotW::anim_toggle () {
+  if (!anim)
+    return;
+  if (anim_finished) {
+    // Replay a GIF that has stopped at the end of its loops
+    gifanim_rewind (anim);
+    anim_finished = 0;
+    anim_paused = 0;
+    anim_step ();
+    return;
+  }
+  anim_paused = !anim_paused;
+  if (anim_paused)
+    KillTimer (hw_main, ANIM_TIMER);
+  else
+    SetTimer (hw_main, ANIM_TIMER, 1, NULL);
+}
+
+void SnapShotW::anim_step () {
+  KillTimer (hw_main, ANIM_TIMER);
+  if (!anim || anim_paused || anim_finished)
+    return;
+
+  // Hold the frame while the window is being resized or rotated by
+  // the mouse, or while a dissolve has borrowed the window
+  if (in_resize || in_rotate || g_saved || paint_stretch) {
+    SetTimer (hw_main, ANIM_TIMER, 50, NULL);
+    return;
+  }
+
+  int delay = 100;
+  int finished = 0;
+  LLIMG *frame = gifanim_next_frame (anim, &delay, &finished);
+  if (!frame) {
+    anim_stop ();   // Out of memory: leave the current frame showing
+    return;
+  }
+  show_anim_frame (frame);
+
+  anim_finished = finished;
+  if (!finished)
+    SetTimer (hw_main, ANIM_TIMER, delay, NULL);
+}
+
+void SnapShotW::show_anim_frame (LLIMG *frame) {
+  LLIMG *turned;
+  LLIMG *small_img = NULL;
+  int turn, err;
+
+  // Apply the user's rotation (clockwise quarter turns)
+  for (turn = 0; turn < (rotation == 3 ? 1 : rotation); turn++) {
+    turned = llimg_create_base ();
+    if (rotation == 3)
+      err = llimg_rotate24bitL (frame, turned);
+    else
+      err = llimg_rotate24bitR (frame, turned);
+    if (err) {
+      llimg_release_llimg (turned);
+      llimg_release_llimg (frame);
+      return;
+    }
+    llimg_release_llimg (frame);
+    frame = turned;
+  }
+
+  // Match the zoom currently on screen
+
+  int showing_small = (g_llimg_x8 != NULL && g_image == g_llimg_x8);
+  if (!showing_small && g_image != g_llimg) {
+    llimg_release_llimg (frame);   // Something else is painted; skip
+    return;
+  }
+
+  if (showing_small) {
+    // A standard reduction is exactly 1/reduction of the full image;
+    // anything else was made by llimg_resize (window resize, fit, rotate)
+    int is_reduction = (reduction > 0 &&
+      g_llimg_x8->width == g_llimg->width / reduction &&
+      g_llimg_x8->height == g_llimg->height / reduction);
+    if (is_reduction) {
+      small_img = (LLIMG *) malloc (sizeof (LLIMG));
+      if (small_img && llimg_reduce24bit (frame, reduction, small_img)) {
+        llimg_release_llimg (small_img);
+        small_img = NULL;
+      }
+      if (small_img)
+        small_img->client1 = reduction;  // See show_small_img ()
+    }
+    else if (x8_req_w > 0 && x8_req_h > 0) {
+      small_img = llimg_resize (frame, x8_req_w, x8_req_h);
+    }
+    if (!small_img) {
+      llimg_release_llimg (frame);
+      return;
+    }
+  }
+
+  // Swap the new frame in. A cached reduction that is not showing is
+  // dropped; it gets rebuilt from the current frame when next needed.
+
+  llimg_release_llimg (g_llimg);
+  llimg_release_llimg (g_llimg_x8);
+  g_llimg = frame;
+  g_llimg_x8 = small_img;
+  g_image = showing_small ? g_llimg_x8 : g_llimg;
+
+  InvalidateRect (hw_main, NULL, FALSE);
+  UpdateWindow (hw_main);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+//
+// 
+//
+///////////////////////////////////////////////////////////////////////////////
+
+LLIMG *SnapShotW::resize_full (int w, int h) {
+  // Remembers the requested size so animation frames can match it
+  x8_req_w = w;
+  x8_req_h = h;
+  return llimg_resize (g_llimg, w, h);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1177,7 +1360,7 @@ void SnapShotW::rotate (int clockwise) {
   // g_image is the one painted onto the display
   
   if (g_x8_up) {
-    g_llimg_x8 = llimg_resize (g_llimg, h_old+1, w_old+1); // w and h are rotated
+    g_llimg_x8 = resize_full (h_old+1, w_old+1); // w and h are rotated
     g_image = g_llimg_x8;
   }
 
@@ -1322,7 +1505,7 @@ void SnapShotW::move_img (const RECT *rect, int fix_aspect) {
       SetCursor (LoadCursor (NULL, IDC_WAIT));
       llimg_release_llimg (g_llimg_x8);
       g_llimg_x8 = 
-        llimg_resize (g_llimg, w, h);
+        resize_full (w, h);
       SetCursor (g_hand_cursor);
     }
     g_image = g_llimg_x8;
@@ -1405,7 +1588,7 @@ void SnapShotW::scale_to_area (int area) {
   llimg_lock_aspect (g_llimg, w, h);
   llimg_release_llimg (g_llimg_x8);
   g_llimg_x8 = 
-    llimg_resize (g_llimg, w, h);
+    resize_full (w, h);
   SetCursor (g_hand_cursor);    
   g_image = g_llimg_x8;
   SetWindowRgn (hw_main, NULL, FALSE);
@@ -1673,6 +1856,10 @@ WindowProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
         case 'T':
           toggle_trans ();
           return 0;
+        case 'a':
+        case 'A':
+          anim_toggle ();
+          return 0;
         case 'z':
         case 'Z':
           GetWindowRect (hwnd, &rect);
@@ -1708,6 +1895,13 @@ WindowProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
           }
           return 0;
         }
+      break;
+
+    case WM_TIMER:
+      if (wParam == ANIM_TIMER) {
+        anim_step ();
+        return 0;
+      }
       break;
 
     case WM_PAINT:

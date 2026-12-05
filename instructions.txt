@@ -3,7 +3,7 @@ Osiva is an image display and compositing tool. Use it to compare and organize d
 
 How do you use it?
 
-Drag and drop images into Osiva. You can drop images onto any image window or the icon bar.You can also make Osiva the default viewer for JPG  and GIF images. 
+Drag and drop images into Osiva. You can drop images onto any image window or the icon bar.You can also make Osiva the default viewer for JPG, PNG, GIF, WebP and other image types. Animated GIFs play automatically.
 
 An image is initially shown at it's actual pixel size. Click on the image and it turns into a thumbnail. Click again and it toggles back to actual size. Move the image by grabbing it with the left mouse button. Resize the image by grabbing the lower left corner. Rotate the image by grabbing the top and pulling. Drag & Drop the image out of Osiva by grabbing it with the right mouse button.
 
@@ -86,6 +86,10 @@ Keys
 [t]		- Make the image trans-
 		  parent (like [Ctrl] LEFT
 		  CLICK)
+
+[a]		- Pause or resume an
+		  animated GIF; replay one
+		  that has finished
 
 [1]		- Show all images full size
 
@@ -202,7 +206,7 @@ This program is sensitive to the keyboard repeat rate and the mouse double-click
 
 Make Osiva the Default Viewer
 
-Right click on a JPEG or GIF and select "Open With", "Choose Program", "Other" and find osiva.exe using the dialog box. Make sure to click the "Always use..." check box. Do this for the ".osiva" layout file also.
+Right click on an image (JPEG, PNG, GIF, WebP, ...) and select "Open With", "Choose Program", "Other" and find osiva.exe using the dialog box. Make sure to click the "Always use..." check box. Do this for the ".osiva" layout file also.
 
 
   *****
@@ -211,11 +215,25 @@ Right click on a JPEG or GIF and select "Open With", "Choose Program", "Other" a
 
 Current Support
 
-  - GIF and JPEG images
+  - JPEG (.jpg .jpeg .jfif), GIF
+    (animated GIFs play), PNG, BMP,
+    TIFF and ICO images
+  - WebP, HEIC and AVIF images, when
+    Windows has the matching codec:
+    the "Webp Image Extensions",
+    "HEIF Image Extensions" or "AV1
+    Video Extension" from the
+    Microsoft Store (most Windows 10
+    and 11 PCs already have the WebP
+    one)
+  - Image transparency (PNG, WebP,
+    ICO alpha and transparent GIF
+    pixels) is shown on white
   - [Ctrl] LEFT CLICK transparency
     uses the top-left pixel as the
     transparent color. The tolerance 
-    is applied to JPEG images only.
+    is applied to all images except
+    still GIFs.
   - Osiva is designed for true color
     displays.  
     

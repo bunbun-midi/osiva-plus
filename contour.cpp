@@ -859,6 +859,7 @@ llimg_dumpContour (ContourPointNode * contour, FILE * fp)
 ////////////////////////////////////////////////////////////////////////////
 //
 
+int
 llimg_plotContour (unsigned char **line, int xmax, int ymax,
                   ContourPointNode * contour, int cv)
 {
