@@ -248,6 +248,8 @@ BEGIN
         MENUITEM "Zoom 1/4",                    ID_CONTEXT_ZOOM14
         MENUITEM "Zoom 1/8",                    ID_CONTEXT_ZOOM18
         MENUITEM SEPARATOR
+        MENUITEM "Nearest Neighbor",            ID_CONTEXT_NEAREST
+        MENUITEM SEPARATOR
         MENUITEM "Close",                       ID_CLOSE
     END
 END

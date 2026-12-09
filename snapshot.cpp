@@ -55,6 +55,16 @@ using namespace std;
 
 // Timer on each image window that advances animated GIF frames
 #define ANIM_TIMER 0x0A11
+// Timer that animates mouse wheel zooming
+#define ZOOM_TIMER 0x0A12
+
+// Visual C++ 6.0 headers only define these for newer Windows targets
+#ifndef WM_MOUSEWHEEL
+#define WM_MOUSEWHEEL 0x020A
+#endif
+#ifndef HALFTONE
+#define HALFTONE 4
+#endif
 
 #define GET_X_LPARAM(lp)   ((int)(short)LOWORD(lp))
 #define GET_Y_LPARAM(lp)   ((int)(short)HIWORD(lp))
@@ -199,7 +209,7 @@ mkLogPalette (LLIMG * img)
 static void
 paintImage (HWND hwnd, HDC hdc, LLIMG * img,
             PRECT prect, int xCurrentScroll, int yCurrentScroll,
-            int stretch = 0)
+            int stretch = 0, int stretch_mode = 0)
 {
 
   int err;
@@ -237,6 +247,12 @@ paintImage (HWND hwnd, HDC hdc, LLIMG * img,
   if (stretch) {
     RECT rcli;
     GetClientRect (hwnd, &rcli);
+    if (stretch_mode) {
+      // HALFTONE averages pixels (smooth); COLORONCOLOR is nearest neighbor
+      SetStretchBltMode (hdc, stretch_mode);
+      if (stretch_mode == HALFTONE)
+        SetBrushOrgEx (hdc, 0, 0, NULL);
+    }
     err = StretchDIBits (hdc,
       0, 0, rcli.right, rcli.bottom,
       0, 0, img->width, img->height,
@@ -261,6 +277,84 @@ paintImage (HWND hwnd, HDC hdc, LLIMG * img,
 //
 // 
 //
+///////////////////////////////////////////////////////////////////////////////
+
+///////////////////////////////////////////////////////////////////////////////
+//
+// render_scaled
+//
+// Returns a new 24-bit copy of src scaled to exactly w x h, using GDI's
+// HALFTONE (smooth, averaging) or COLORONCOLOR (nearest neighbor) stretch.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+static LLIMG *
+render_scaled (LLIMG *src, int w, int h, int nearest)
+{
+  BITMAPINFO bmi;
+  void *bits = NULL;
+  HDC screen, mem;
+  HBITMAP dib;
+  HGDIOBJ old;
+  LLIMG *img;
+  long line_bytes;
+  int y;
+
+  if (!src || !src->data || w < 1 || h < 1)
+    return NULL;
+
+  memset (&bmi, 0, sizeof (bmi));
+  bmi.bmiHeader.biSize = sizeof (BITMAPINFOHEADER);
+  bmi.bmiHeader.biWidth = w;
+  bmi.bmiHeader.biHeight = -h;          // top down, like LLIMG
+  bmi.bmiHeader.biPlanes = 1;
+  bmi.bmiHeader.biBitCount = 24;
+  bmi.bmiHeader.biCompression = BI_RGB;
+
+  screen = GetDC (NULL);
+  mem = CreateCompatibleDC (screen);
+  dib = CreateDIBSection (screen, &bmi, DIB_RGB_COLORS, &bits, NULL, 0);
+  ReleaseDC (NULL, screen);
+  if (!mem || !dib || !bits) {
+    if (dib) DeleteObject (dib);
+    if (mem) DeleteDC (mem);
+    return NULL;
+  }
+
+  old = SelectObject (mem, dib);
+  SetStretchBltMode (mem, nearest ? COLORONCOLOR : HALFTONE);
+  SetBrushOrgEx (mem, 0, 0, NULL);
+  StretchDIBits (mem, 0, 0, w, h, 0, 0, src->width, src->height,
+                 src->data, (BITMAPINFO *) &(src->bih_top),
+                 DIB_RGB_COLORS, SRCCOPY);
+  GdiFlush ();
+
+  line_bytes = 4 * ((3L * w + 3) / 4);   // Same row layout as the DIB
+  img = llimg_create_base ();
+  if (img) {
+    img->width = w;
+    img->height = h;
+    img->dib_height = -h;
+    img->bits_per_pixel = 24;
+    img->data = (unsigned char *) malloc (line_bytes * h);
+    img->line = (unsigned char **) malloc (h * sizeof (unsigned char *));
+    if (img->data && img->line) {
+      memcpy (img->data, bits, line_bytes * h);
+      for (y = 0; y < h; y++)
+        img->line[y] = img->data + line_bytes * y;
+    }
+    else {
+      llimg_release_llimg (img);
+      img = NULL;
+    }
+  }
+
+  SelectObject (mem, old);
+  DeleteObject (dib);
+  DeleteDC (mem);
+  return img;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 
 SnapShotW::SnapShotW () {
@@ -299,6 +393,10 @@ SnapShotW::SnapShotW () {
   anim = NULL;
   anim_paused = 0;
   anim_finished = 0;
+  nearest = 0;
+  zooming = 0;
+  zoom_x = zoom_y = zoom_w = zoom_h = 0;
+  zoom_tx = zoom_ty = zoom_tw = zoom_th = 0;
 };
 
 
@@ -916,6 +1014,9 @@ handle_command (HWND hwnd, UINT uint, WPARAM wparam, LPARAM lparam)
   case ID_CONTEXT_ZOOM18:
     show_small_img (click_pt.x, click_pt.y, 8);
     break;
+  case ID_CONTEXT_NEAREST:
+    toggle_nearest ();
+    break;
   case ID_REPLACETILE:
     if (wndmgr)
       wndmgr->tile_screen (this);
@@ -1089,6 +1190,10 @@ void SnapShotW::load_image ( char *filename, int x, int y ) {
   }
 
   anim_stop ();
+  if (zooming) {
+    KillTimer (hw_main, ZOOM_TIMER);
+    zooming = 0;
+  }
   llimg_release_llimg (g_llimg);
   g_llimg = llimg;
   llimg_release_llimg (g_llimg_x8);
@@ -1239,8 +1344,9 @@ void SnapShotW::show_anim_frame (LLIMG *frame) {
       if (small_img)
         small_img->client1 = reduction;  // See show_small_img ()
     }
-    else if (x8_req_w > 0 && x8_req_h > 0) {
-      small_img = llimg_resize (frame, x8_req_w, x8_req_h);
+    else {
+      small_img = render_scaled (frame, g_llimg_x8->width,
+                                 g_llimg_x8->height, nearest);
     }
     if (!small_img) {
       llimg_release_llimg (frame);
@@ -1257,6 +1363,194 @@ void SnapShotW::show_anim_frame (LLIMG *frame) {
   g_llimg_x8 = small_img;
   g_image = showing_small ? g_llimg_x8 : g_llimg;
 
+  InvalidateRect (hw_main, NULL, FALSE);
+  UpdateWindow (hw_main);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+//
+// 
+//
+///////////////////////////////////////////////////////////////////////////////
+
+///////////////////////////////////////////////////////////////////////////////
+//
+// Mouse wheel zoom
+//
+// Each wheel notch scales the window by 1.2x about the point under the
+// cursor. The window glides to the new size on a timer, painting the full
+// size image stretched; when it arrives, a scaled copy is rendered at the
+// exact window size and becomes the image like any other zoom.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+void SnapShotW::handle_wheel (int delta, int x, int y) {
+  RECT r;
+  double f, f_min, f_max, ax, ay, nw, nh;
+
+  if (!g_llimg || in_error || g_saved || in_resize || in_rotate ||
+      in_move || paint_stretch)
+    return;
+
+  if (!zooming) {
+    GetWindowRect (hw_main, &r);
+    zoom_x = zoom_tx = r.left;
+    zoom_y = zoom_ty = r.top;
+    zoom_w = zoom_tw = r.right - r.left;
+    zoom_h = zoom_th = r.bottom - r.top;
+    if (zoom_w < 1 || zoom_h < 1)
+      return;
+    if (transparent) {
+      SetWindowRgn (hw_main, NULL, TRUE);
+      transparent = 0;
+    }
+  }
+
+  // 1.2x per notch; fractional for high resolution wheels and touchpads
+  f = pow (1.2, delta / 120.0);
+
+  // Keep the short side at least 16 pixels, at most 32x the image's
+  // own size, and under 16000 pixels
+  f_min = 16.0 / (zoom_tw < zoom_th ? zoom_tw : zoom_th);
+  f_max = 32.0 * g_llimg->width / zoom_tw;
+  if (32.0 * g_llimg->height / zoom_th < f_max)
+    f_max = 32.0 * g_llimg->height / zoom_th;
+  if (16000.0 / zoom_tw < f_max)
+    f_max = 16000.0 / zoom_tw;
+  if (16000.0 / zoom_th < f_max)
+    f_max = 16000.0 / zoom_th;
+  if (f < f_min) f = f_min;
+  if (f > f_max) f = f_max;
+
+  // Keep the image point under the cursor where it is
+  ax = (x - zoom_tx) / zoom_tw;
+  ay = (y - zoom_ty) / zoom_th;
+  nw = zoom_tw * f;
+  nh = zoom_th * f;
+
+  // Land exactly on actual size when passing close to it
+  if (fabs (nw / g_llimg->width - 1.0) < 0.04 &&
+      fabs (nh / g_llimg->height - 1.0) < 0.04) {
+    nw = g_llimg->width;
+    nh = g_llimg->height;
+  }
+
+  zoom_tw = nw;
+  zoom_th = nh;
+  zoom_tx = x - ax * nw;
+  zoom_ty = y - ay * nh;
+
+  if (!zooming) {
+    zooming = 1;
+    SetTimer (hw_main, ZOOM_TIMER, 15, NULL);
+  }
+}
+
+void SnapShotW::zoom_step () {
+  const double k = 0.35;   // Fraction of the remaining distance per tick
+  int done;
+
+  if (!zooming) {
+    KillTimer (hw_main, ZOOM_TIMER);
+    return;
+  }
+
+  zoom_x += (zoom_tx - zoom_x) * k;
+  zoom_y += (zoom_ty - zoom_y) * k;
+  zoom_w += (zoom_tw - zoom_w) * k;
+  zoom_h += (zoom_th - zoom_h) * k;
+
+  done = fabs (zoom_tx - zoom_x) < 0.5 && fabs (zoom_ty - zoom_y) < 0.5 &&
+         fabs (zoom_tw - zoom_w) < 0.5 && fabs (zoom_th - zoom_h) < 0.5;
+  if (done) {
+    zoom_x = zoom_tx;
+    zoom_y = zoom_ty;
+    zoom_w = zoom_tw;
+    zoom_h = zoom_th;
+  }
+
+  SetWindowPos (hw_main, NULL,
+                (int) floor (zoom_x + 0.5), (int) floor (zoom_y + 0.5),
+                (int) floor (zoom_w + 0.5), (int) floor (zoom_h + 0.5),
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+  InvalidateRect (hw_main, NULL, FALSE);
+  UpdateWindow (hw_main);
+
+  if (done) {
+    KillTimer (hw_main, ZOOM_TIMER);
+    zoom_finish ();
+  }
+}
+
+// Jumps straight to the end of a running zoom (before another operation)
+void SnapShotW::zoom_settle () {
+  if (!zooming)
+    return;
+  zoom_x = zoom_tx;
+  zoom_y = zoom_ty;
+  zoom_w = zoom_tw;
+  zoom_h = zoom_th;
+  zoom_step ();
+}
+
+void SnapShotW::zoom_finish () {
+  RECT rc;
+  LLIMG *scaled;
+
+  zooming = 0;
+  if (!g_llimg)
+    return;
+  GetClientRect (hw_main, &rc);
+
+  if (rc.right == g_llimg->width && rc.bottom == g_llimg->height) {
+    g_image = g_llimg;
+    g_x8_up = 0;
+  }
+  else {
+    SetCursor (LoadCursor (NULL, IDC_WAIT));
+    scaled = render_scaled (g_llimg, rc.right, rc.bottom, nearest);
+    SetCursor (g_hand_cursor);
+    if (scaled) {
+      llimg_release_llimg (g_llimg_x8);
+      g_llimg_x8 = scaled;
+      g_image = g_llimg_x8;
+      x8_req_w = rc.right;
+      x8_req_h = rc.bottom;
+      reduction = 0;
+      g_x8_up = 1;
+    }
+  }
+  InvalidateRect (hw_main, NULL, FALSE);
+  UpdateWindow (hw_main);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+//
+// Nearest neighbor toggle (context menu)
+//
+// While on, any scaled view is painted straight from the full size image
+// with COLORONCOLOR stretching, so pixels stay crisp squares. A custom size
+// copy is also re-rendered so transparency masks and dissolves match.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+void SnapShotW::toggle_nearest () {
+  LLIMG *scaled;
+
+  zoom_settle ();
+  nearest = !nearest;
+  CheckMenuItem (hmenu, ID_CONTEXT_NEAREST,
+                 nearest ? MF_CHECKED : MF_UNCHECKED);
+
+  if (g_llimg && g_llimg_x8 && g_image == g_llimg_x8 && reduction == 0) {
+    scaled = render_scaled (g_llimg, g_llimg_x8->width, g_llimg_x8->height,
+                            nearest);
+    if (scaled) {
+      llimg_release_llimg (g_llimg_x8);
+      g_llimg_x8 = scaled;
+      g_image = g_llimg_x8;
+    }
+  }
   InvalidateRect (hw_main, NULL, FALSE);
   UpdateWindow (hw_main);
 }
@@ -1727,6 +2021,7 @@ WindowProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
       return 0;
 
     case WM_RBUTTONDOWN:
+      zoom_settle ();
       if (curr_file) {
         SetCapture (hwnd);
         click_pt.x = GET_X_LPARAM (lParam);
@@ -1737,12 +2032,38 @@ WindowProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
       return 0;
 
     case WM_COMMAND:
+      zoom_settle ();
       handle_command (hwnd, message, wParam, lParam);
       return 0;
 
     case WM_LBUTTONDOWN:
+      zoom_settle ();
       handle_left_down (hwnd, message, wParam, lParam);
       return 0;
+
+    case WM_MOUSEWHEEL:
+      {
+        // Zoom the image under the cursor. Older Windows sends the wheel
+        // to the focused window, so pass it along to the one hovered.
+        POINT wp;
+        char cls[16];
+        wp.x = GET_X_LPARAM (lParam);
+        wp.y = GET_Y_LPARAM (lParam);
+        HWND under = WindowFromPoint (wp);
+        if (under == hwnd) {
+          handle_wheel ((short) HIWORD (wParam), wp.x, wp.y);
+        }
+        else if (under && GetClassName (under, cls, sizeof (cls)) &&
+                 !strcmp (cls, "osiva")) {
+          PostMessage (under, WM_MOUSEWHEEL, wParam, lParam);
+        }
+      }
+      return 0;
+
+    case WM_ERASEBKGND:
+      if (zooming)
+        return 1;   // The whole window is painted; avoid gray flashes
+      break;
 
     case WM_MOUSEACTIVATE:
       act_state = 1;
@@ -1793,6 +2114,7 @@ WindowProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
       return 0;
 
     case WM_KEYDOWN:
+      zoom_settle ();
       rslt = handle_keydown (hwnd, message, wParam, lParam);
       if (!rslt)
         return 0;
@@ -1805,6 +2127,7 @@ WindowProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
       break;
 
     case WM_CHAR:
+      zoom_settle ();
       switch (wParam)
         {
         default:
@@ -1902,6 +2225,10 @@ WindowProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
         anim_step ();
         return 0;
       }
+      if (wParam == ZOOM_TIMER) {
+        zoom_step ();
+        return 0;
+      }
       break;
 
     case WM_PAINT:
@@ -1911,7 +2238,16 @@ WindowProc (HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
         HDC hdc = BeginPaint (hwnd, &ps);
         prect = &ps.rcPaint;
         act_state |= 2;
-        paintImage (hwnd, hdc, g_image, prect, 0, 0, paint_stretch);
+        if (g_llimg && g_image && !g_saved && !paint_stretch &&
+            (zooming || (nearest && g_image == g_llimg_x8))) {
+          // Zoom in progress, or nearest neighbor view of a scaled image:
+          // stretch the full size image straight onto the window
+          paintImage (hwnd, hdc, g_llimg, prect, 0, 0, 1,
+                      nearest ? COLORONCOLOR : HALFTONE);
+        }
+        else {
+          paintImage (hwnd, hdc, g_image, prect, 0, 0, paint_stretch);
+        }
         EndPaint (hwnd, &ps);
       }
       return 0;

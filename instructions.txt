@@ -5,7 +5,7 @@ How do you use it?
 
 Drag and drop images into Osiva. You can drop images onto any image window or the icon bar.You can also make Osiva the default viewer for JPG, PNG, GIF, WebP and other image types. Animated GIFs play automatically.
 
-An image is initially shown at it's actual pixel size. Click on the image and it turns into a thumbnail. Click again and it toggles back to actual size. Move the image by grabbing it with the left mouse button. Resize the image by grabbing the lower left corner. Rotate the image by grabbing the top and pulling. Drag & Drop the image out of Osiva by grabbing it with the right mouse button.
+An image is initially shown at it's actual pixel size. Click on the image and it turns into a thumbnail. Click again and it toggles back to actual size. Roll the mouse wheel over an image to zoom it smoothly around the pointer. Right click an image and choose "Nearest Neighbor" to show scaled images with crisp, square pixels (good for pixel art); choose it again to go back to smooth scaling. Move the image by grabbing it with the left mouse button. Resize the image by grabbing the lower left corner. Rotate the image by grabbing the top and pulling. Drag & Drop the image out of Osiva by grabbing it with the right mouse button.
 
 The initial Osiva logo or "splash" image is an image like any other. Close it or drop an image on top of it to replace it.
 

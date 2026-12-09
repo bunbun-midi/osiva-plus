@@ -62,13 +62,14 @@
 #define ID_CONTEXT_ZOOM13               40029
 #define ID_CONTEXT_ZOOM14               40030
 #define ID_CONTEXT_ZOOM18               40034
+#define ID_CONTEXT_NEAREST              40035
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        135
-#define _APS_NEXT_COMMAND_VALUE         40035
+#define _APS_NEXT_COMMAND_VALUE         40036
 #define _APS_NEXT_CONTROL_VALUE         1025
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

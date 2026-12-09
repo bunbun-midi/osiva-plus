@@ -1087,7 +1087,7 @@ void WndMgr::handle_command (WPARAM wparam, LPARAM lparam) {
     else {
       ooptions->stayup = 1;
       CheckMenuItem (hmenu, ID_STAYOPEN, MF_CHECKED);
-      iconbar.set_bar_color (140, 122, 70);
+      iconbar.set_bar_color (17, 92, 107);   // darker teal: "Stay Open" is on
       iconbar.disable_tips ();
     } 
     break;

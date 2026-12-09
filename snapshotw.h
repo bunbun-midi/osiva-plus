@@ -127,7 +127,17 @@ private:
   int anim_paused;    // Flag: user paused the animation
   int anim_finished;  // Flag: the GIF's loop count has run out
 
+  int nearest;        // Flag: scale with nearest neighbor (crisp pixels)
+  int zooming;        // Flag: a mouse wheel zoom animation is running
+  double zoom_x, zoom_y, zoom_w, zoom_h;      // Window rect being animated
+  double zoom_tx, zoom_ty, zoom_tw, zoom_th;  // Where the animation is heading
+
   LLIMG *resize_full (int w, int h);
+  void handle_wheel (int delta, int x, int y);
+  void zoom_step ();
+  void zoom_settle ();
+  void zoom_finish ();
+  void toggle_nearest ();
   void anim_stop ();
   void show_anim_frame (LLIMG *frame);
 
